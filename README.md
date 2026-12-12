@@ -2,7 +2,7 @@
 
 Gestor de descargas para Windows de **MECU Interactive** (C#, .NET 8, WPF).
 
-**[⬇ Descargar MECU-Talon.exe (v1.0)](https://github.com/ecupe/MECU-Talon/releases/latest/download/MECU-Talon.exe)**: un solo archivo, no necesita instalación. Requiere Windows 10/11 de 64 bits. Ver todas las versiones en [Releases](https://github.com/ecupe/MECU-Talon/releases).
+**[⬇ Descargar MECU-Talon.exe (v1.5)](https://github.com/ecupe/MECU-Talon/releases/latest/download/MECU-Talon.exe)**: un solo archivo, no necesita instalación. Requiere Windows 10/11 de 64 bits. Ver todas las versiones en [Releases](https://github.com/ecupe/MECU-Talon/releases).
 
 ## Estructura
 

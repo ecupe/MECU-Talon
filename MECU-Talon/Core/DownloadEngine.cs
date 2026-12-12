@@ -1,4 +1,5 @@
 using System.Buffers;
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Text.Json;
@@ -169,6 +170,8 @@ public sealed class DownloadEngine
 
     private sealed class Segment
     {
+        public double SpeedBytesPerSecond;
+        public long LastReadTimestamp;
         public long Start { get; set; }
         public long End { get; set; }
         public long Written { get; set; }
@@ -239,7 +242,52 @@ public sealed class DownloadEngine
         {
             try
             {
-                await DownloadSegmentOnceAsync(info, seg, handle, options, progress, token);
+                using var attemptCts = CancellationTokenSource.CreateLinkedTokenSource(token);
+                Volatile.Write(ref seg.SpeedBytesPerSecond, 0);
+                Interlocked.Exchange(ref seg.LastReadTimestamp, Stopwatch.GetTimestamp());
+                long? slowSince = Stopwatch.GetTimestamp();
+                Task download = DownloadSegmentOnceAsync(info, seg, handle, options, progress, attemptCts.Token);
+                try
+                {
+                    while (!download.IsCompleted)
+                    {
+                        await Task.WhenAny(download, Task.Delay(TimeSpan.FromSeconds(1), attemptCts.Token));
+                        if (download.IsCompleted) break;
+                        token.ThrowIfCancellationRequested();
+
+                        double speed = Stopwatch.GetElapsedTime(Interlocked.Read(ref seg.LastReadTimestamp)) >= TimeSpan.FromSeconds(2)
+                            ? 0 : Volatile.Read(ref seg.SpeedBytesPerSecond);
+                        if (speed >= 3 * 1024 * 1024)
+                        {
+                            slowSince = null;
+                            continue;
+                        }
+
+                        slowSince ??= Stopwatch.GetTimestamp();
+                        if (Stopwatch.GetElapsedTime(slowSince.Value) < TimeSpan.FromSeconds(20) ||
+                            !info.Session.CanRefresh || seg.IsDone)
+                            continue;
+
+                        // Espera al vaciado del búfer antes de reabrir el rango pendiente.
+                        attemptCts.Cancel();
+                        try { await download; }
+                        catch (OperationCanceledException) when (!token.IsCancellationRequested) { }
+                        token.ThrowIfCancellationRequested();
+                        info.Session.NeedsRefresh = true;
+                        await _resolver.ReResolveAsync(info.Session, token);
+                        info.FinalUri = info.Session.FileUri;
+                        break;
+                    }
+                    if (attemptCts.IsCancellationRequested)
+                        continue;
+                    await download;
+                }
+                finally
+                {
+                    attemptCts.Cancel();
+                    // No dejar una escritura activa si se cancela el supervisor.
+                    try { await download; } catch { }
+                }
                 return;
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested)
@@ -291,6 +339,8 @@ public sealed class DownloadEngine
         byte[] buffer = ArrayPool<byte>.Shared.Rent(options.BufferSize);
         int filled = 0;
         long pos = from;
+        long speedSampleStart = Stopwatch.GetTimestamp();
+        long sampleBytes = 0;
         try
         {
             await using Stream stream = await response.Content.ReadAsStreamAsync(stallCts.Token);
@@ -307,6 +357,16 @@ public sealed class DownloadEngine
 
                 filled += read;
                 progress.Add(read);
+                sampleBytes += read;
+                long now = Stopwatch.GetTimestamp();
+                Interlocked.Exchange(ref seg.LastReadTimestamp, now);
+                TimeSpan sampleDuration = Stopwatch.GetElapsedTime(speedSampleStart, now);
+                if (sampleDuration >= TimeSpan.FromSeconds(1))
+                {
+                    Volatile.Write(ref seg.SpeedBytesPerSecond, sampleBytes / sampleDuration.TotalSeconds);
+                    speedSampleStart = now;
+                    sampleBytes = 0;
+                }
 
                 if (filled == buffer.Length)
                 {

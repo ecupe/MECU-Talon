@@ -14,7 +14,7 @@
     <Product>Mecu Talon Download Manager</Product>
     <Company>MECU Interactive</Company>
     <Copyright>© MECU Interactive</Copyright>
-    <Version>1.0.0</Version>
+    <Version>1.5.0</Version>
 
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>

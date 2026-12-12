@@ -38,6 +38,7 @@ var app = builder.Build();
 // Contador de pedidos con Range (para comprobar que de verdad se usaron varias conexiones).
 int rangeRequests = 0;
 var flakySeen = new System.Collections.Concurrent.ConcurrentDictionary<string, bool>();
+var throttledRanges = new System.Collections.Concurrent.ConcurrentQueue<long>();
 
 // a) Normal: soporta Range (ASP.NET lo maneja solo).
 app.MapGet("/files/{name}", (string name, HttpContext ctx) =>
@@ -62,6 +63,15 @@ app.MapGet("/flaky/{name}", async (string name, HttpContext ctx) =>
 // d) Lento: ~64 KB cada 50 ms por conexión (para poder pausar a la mitad).
 app.MapGet("/slow/{name}", (string name, HttpContext ctx) =>
     ServeRangeAsync(ctx, Path.Combine(serveDir, name), cutAfter: -1, delayPerChunkMs: 50));
+
+// La primera conexión permanece por debajo de 3 MB/s; el reintento corre sin límite.
+app.MapGet("/throttled/{name}", (string name, HttpContext ctx) =>
+{
+    long from = long.Parse(ctx.Request.Headers.Range.ToString()[6..].Split('-')[0]);
+    throttledRanges.Enqueue(from);
+    return ServeRangeAsync(ctx, Path.Combine(serveDir, name), cutAfter: -1,
+        delayPerChunkMs: from == 0 ? 100 : 0);
+});
 
 // e) Content-Disposition con caracteres inválidos en el nombre.
 app.MapGet("/cd", (HttpContext ctx) =>
@@ -166,6 +176,44 @@ await Check("Conexiones que se cortan -> reintentos y continúa", async () =>
 {
     var r = await Download($"{BaseUrl}/flaky/grande.bin", "inestable.bin");
     Assert(Hash(r.Path) == Hash(Path.Combine(serveDir, "grande.bin")), "el SHA-256 no coincide");
+});
+
+await Check("20 s por debajo de 3 MB/s -> reabre desde los bytes guardados", async () =>
+{
+    using var session = await resolver.ResolveAsync(new Uri($"{BaseUrl}/throttled/grande.bin"), null, default);
+    var info = await engine.ProbeAsync(session, default);
+    throttledRanges.Clear(); // Excluye el sondeo.
+    string path = Path.Combine(downDir, "recuperado.bin");
+    var progress = new DownloadProgress();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
+    await engine.DownloadAsync(info, path,
+        new DownloadOptions { Connections = 1, Retries = 0, BufferSize = 1024 * 1024 + 17 }, progress, timeout.Token);
+    var starts = throttledRanges.ToArray();
+    Assert(starts.Length == 2 && starts[0] == 0 && starts[1] > 0, "no reabrió el rango pendiente");
+    Assert(starts[1] % (1024 * 1024 + 17) != 0, "no conservó el búfer parcial");
+    Assert(progress.Received == info.Length, "progreso duplicado o incompleto");
+    Assert(Hash(path) == Hash(Path.Combine(serveDir, "grande.bin")), "el SHA-256 no coincide");
+});
+
+await Check("Sesión compartida: como máximo una re-resolución por minuto", async () =>
+{
+    using var session = await resolver.ResolveAsync(new Uri($"{BaseUrl}/files/chico.bin"), null, default);
+    var browserSession = new DownloadSession
+    {
+        OriginalUri = new Uri("https://fuckingfast.co/test"), FileUri = session.FileUri,
+        Referer = session.Referer, Http = session.Http, Rule = HostRules.For(new Uri("https://fuckingfast.co/test")),
+    };
+    long previousAttempt = Stopwatch.GetTimestamp();
+    browserSession.LastRefreshAttemptTimestamp = previousAttempt;
+    await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
+    {
+        browserSession.NeedsRefresh = true;
+        await resolver.ReResolveAsync(browserSession, default);
+    }));
+    Assert(browserSession.LastRefreshAttemptTimestamp == previousAttempt, "re-resolvió durante el minuto de espera");
+    Assert(!browserSession.CanRefresh, "permitió refrescar antes de un minuto");
+    browserSession.LastRefreshAttemptTimestamp = previousAttempt - 61 * Stopwatch.Frequency;
+    Assert(browserSession.CanRefresh, "no permitió refrescar tras un minuto");
 });
 
 await Check("Pausar (cancelar) y reanudar desde el .mecudl", async () =>

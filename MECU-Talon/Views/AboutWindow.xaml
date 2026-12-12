@@ -39,7 +39,7 @@
                 <Border CornerRadius="24" BorderBrush="{StaticResource GlassStroke}" BorderThickness="1.5" />
             </Grid>
 
-            <TextBlock Text="Mecu Talon Download Manager v1.0 — MECU Interactive"
+            <TextBlock Text="Mecu Talon Download Manager v1.5 — MECU Interactive"
                        HorizontalAlignment="Center" Margin="0,22,0,4" FontSize="13.5" FontWeight="SemiBold"
                        TextWrapping="Wrap" TextAlignment="Center" />
             <TextBlock Text="Descargas rápidas por segmentos (HTTP Range) y extracción con WinRAR."
