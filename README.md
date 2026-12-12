@@ -65,3 +65,8 @@ Si el servidor no acepta Range, se descarga con una sola conexión.
 ## Límites (a propósito)
 
 Solo descarga links que un navegador podría bajar directamente. No evita captchas, límites de velocidad, cuentas premium ni protecciones de hosts como Mega o Mediafire.
+
+## Licencia
+
+El código de Mecu Talon se distribuye bajo la [licencia MIT](LICENSE) © 2026 MECU Interactive.
+La fuente Inter (`Branding/fonts/`) tiene su propia licencia, la SIL Open Font License 1.1 ([`Branding/fonts/OFL.txt`](Branding/fonts/OFL.txt)).
