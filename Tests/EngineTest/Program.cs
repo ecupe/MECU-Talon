@@ -100,6 +100,7 @@ if (args.Contains("--serve"))
 
 // ---------- Pruebas ----------
 var engine = new DownloadEngine();
+var resolver = new HostResolver();
 var options = new DownloadOptions { Connections = 8 };
 int passed = 0, failed = 0;
 
@@ -124,7 +125,8 @@ void Assert(bool cond, string msg) { if (!cond) throw new Exception(msg); }
 
 async Task<(DownloadOutcome Outcome, string Path, RemoteFileInfo Info)> Download(string url, string? saveAs = null, CancellationToken ct = default)
 {
-    var info = await engine.ProbeAsync(new Uri(url), ct);
+    var session = await resolver.ResolveAsync(new Uri(url), null, ct);
+    var info = await engine.ProbeAsync(session, ct);
     string path = Path.Combine(downDir, saveAs ?? info.FileName);
     var outcome = await engine.DownloadAsync(info, path, options, new DownloadProgress(), ct);
     return (outcome, path, info);
@@ -169,7 +171,8 @@ await Check("Conexiones que se cortan -> reintentos y continúa", async () =>
 await Check("Pausar (cancelar) y reanudar desde el .mecudl", async () =>
 {
     string url = $"{BaseUrl}/slow/lento.bin";
-    var info = await engine.ProbeAsync(new Uri(url), default);
+    var session = await resolver.ResolveAsync(new Uri(url), null, default);
+    var info = await engine.ProbeAsync(session, default);
     string path = Path.Combine(downDir, "lento.bin");
 
     using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(400));
@@ -203,7 +206,7 @@ await Check("Extraer links de una página HTML (sin duplicados)", async () =>
 {
     string text = $"{BaseUrl}/pagina\n{BaseUrl}/files/directo.part3.rar\n  \nesto no es un link\n";
     var (links, details) = await LinkExtractor.ExtractAsync(text, default);
-    var got = links.Select(u => u.PathAndQuery).ToList();
+    var got = links.Select(l => l.Url.PathAndQuery).ToList();
     var expected = new[] { "/files/juego.part1.rar", "/files/juego.part2.rar", "/files/otro.zip?x=1&y=2",
                            "/files/data.7z", "/files/viejo.r00", "/files/video.001", "/files/directo.part3.rar" };
     Assert(got.SequenceEqual(expected), "links: " + string.Join(", ", got));
@@ -244,7 +247,8 @@ if (unrar != null && File.Exists(rarExe))
         string rarDown = Path.Combine(root, "rar-down");
         foreach (var part in parts)
         {
-            var info = await engine.ProbeAsync(new Uri($"{BaseUrl}/files/{part}"), default);
+            var session = await resolver.ResolveAsync(new Uri($"{BaseUrl}/files/{part}"), null, default);
+            var info = await engine.ProbeAsync(session, default);
             await engine.DownloadAsync(info, Path.Combine(rarDown, info.FileName), options, new DownloadProgress(), default);
         }
         var firsts = Directory.GetFiles(rarDown).Where(UnrarService.IsFirstVolume).ToList();

@@ -18,13 +18,20 @@ public enum DownloadState
 /// <summary>Una fila de la lista de descargas.</summary>
 public sealed class DownloadItemViewModel : ObservableObject
 {
-    public DownloadItemViewModel(Uri url)
+    public DownloadItemViewModel(Uri url, Uri? referer = null)
     {
         Url = url;
-        _fileName = FileNameHelper.Sanitize(Uri.UnescapeDataString(url.Segments.LastOrDefault() ?? "descarga"));
+        Referer = referer;
+        _fileName = FileNameHelper.Sanitize(Uri.UnescapeDataString(
+            url.Fragment.TrimStart('#') is { Length: > 0 } fragment
+                ? fragment
+                : url.Segments.LastOrDefault() ?? "descarga"));
     }
 
     public Uri Url { get; }
+
+    /// <summary>Página de la que salió el link: se manda como Referer al descargar.</summary>
+    public Uri? Referer { get; }
 
     /// <summary>Contadores que llena el motor. Se reemplaza en cada intento.</summary>
     public DownloadProgress Progress { get; private set; } = new();

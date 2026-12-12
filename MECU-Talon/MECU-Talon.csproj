@@ -1,10 +1,5 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 
-  <!--
-    Proyecto principal de Mecu Talon Download Manager (WPF, .NET 8).
-    Todo el branding vive en ..\Branding (lo generó Codex) y se incluye
-    DENTRO del .exe, así que el programa funciona aunque solo copies el .exe.
-  -->
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
     <TargetFramework>net8.0-windows</TargetFramework>
@@ -14,44 +9,53 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <UseWPF>true</UseWPF>
 
-    <!-- Ícono del .exe (el que se ve en el Explorador de Windows). -->
     <ApplicationIcon>..\Branding\mecu-talon.ico</ApplicationIcon>
 
-    <!-- Datos que aparecen en Propiedades > Detalles del .exe -->
     <Product>Mecu Talon Download Manager</Product>
     <Company>MECU Interactive</Company>
     <Copyright>© MECU Interactive</Copyright>
     <Version>1.0.0</Version>
 
-    <!-- Opciones para "dotnet publish" como un solo archivo:
-         - IncludeNativeLibrariesForSelfExtract: mete también las DLL nativas de WPF dentro del .exe.
-         - EnableCompressionInSingleFile: comprime el contenido para que el .exe pese menos. -->
     <IncludeNativeLibrariesForSelfExtract>true</IncludeNativeLibrariesForSelfExtract>
     <EnableCompressionInSingleFile>true</EnableCompressionInSingleFile>
     <DebugType>embedded</DebugType>
   </PropertyGroup>
 
-  <!-- "using" globales: WPF no incluye System.IO ni System.Net.Http por defecto. -->
   <ItemGroup>
     <Using Include="System.IO" />
     <Using Include="System.Net.Http" />
   </ItemGroup>
 
   <ItemGroup>
-    <!-- Tema global (colores y estilos). Se compila como XAML normal. -->
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3351.48" />
+  </ItemGroup>
+
+  <!-- DLL del paquete copiadas a lib\ para no depender de rutas absolutas. -->
+  <ItemGroup>
+    <Reference Include="lib\Microsoft.Web.WebView2.Core.dll">
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="lib\Microsoft.Web.WebView2.Wpf.dll">
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Update="lib\WebView2Loader.dll"
+          CopyToOutputDirectory="PreserveNewest"
+          CopyToPublishDirectory="PreserveNewest" />
+  </ItemGroup>
+
+  <ItemGroup>
     <Page Include="..\Branding\Theme.xaml" Link="Branding\Theme.xaml" />
 
-    <!-- Imágenes e ícono: "Resource" = quedan dentro del .exe y se leen con pack://application:,,,/Branding/... -->
     <Resource Include="..\Branding\app-banner.png" Link="Branding\app-banner.png" />
     <Resource Include="..\Branding\about.png" Link="Branding\about.png" />
     <Resource Include="..\Branding\logo-transparente.png" Link="Branding\logo-transparente.png" />
     <Resource Include="..\Branding\mecu-talon.ico" Link="Branding\mecu-talon.ico" />
 
-    <!-- Fuente Inter (licencia OFL): va dentro del .exe, no hace falta instalarla en Windows. -->
     <Resource Include="..\Branding\fonts\*.ttf" Link="Branding\fonts\%(Filename)%(Extension)" />
 
-    <!-- El video no se puede reproducir desde un "pack://", así que va como EmbeddedResource
-         y al iniciar se copia a %LocalAppData%\MECU-Talon para que el reproductor lo abra. -->
     <EmbeddedResource Include="..\Branding\intro-app.mp4" Link="Branding\intro-app.mp4" LogicalName="MecuTalon.intro-app.mp4" />
   </ItemGroup>
 

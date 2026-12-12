@@ -4,34 +4,33 @@ using System.Text.RegularExpressions;
 
 namespace MecuTalon.Core;
 
+/// <summary>Un link encontrado y la página de la que salió (para mandar el Referer correcto).</summary>
+public sealed record ExtractedLink(Uri Url, Uri? Referer);
+
 /// <summary>
 /// Convierte el texto pegado por el usuario en una lista de links de descarga.
 /// - Link directo a un comprimido (.rar, .zip, .7z, .001...): se agrega tal cual.
 /// - Link a una página web: se descarga el HTML y se buscan los href que apunten a comprimidos.
-/// Importante: solo encuentra links que ya están en la página (lo mismo que verías en el navegador).
-/// No resuelve captchas, cuentas premium ni protecciones de hosts.
 /// </summary>
 public static partial class LinkExtractor
 {
-    // Busca href="..." o href='...' en el HTML.
     [GeneratedRegex(@"href\s*=\s*(?:""(?<u>[^""]*)""|'(?<u>[^']*)'|(?<u>[^\s>]+))", RegexOptions.IgnoreCase)]
     private static partial Regex HrefRegex();
 
-    // <base href="..."> cambia la base para los links relativos.
     [GeneratedRegex(@"<base\s[^>]*href\s*=\s*[""']?(?<u>[^""'\s>]+)", RegexOptions.IgnoreCase)]
     private static partial Regex BaseRegex();
 
-    /// <summary>No leemos páginas de más de 5 MB (no es una página "normal").</summary>
     private const int MaxHtmlBytes = 5 * 1024 * 1024;
 
-    /// <summary>Resultado de procesar una línea.</summary>
-    public sealed record LineResult(string Line, List<Uri> Links, string? Error);
+    /// <summary>La misma URL sin #fragmento: dos links que solo cambian en el ancla son el mismo archivo.</summary>
+    public static string DedupeKey(Uri uri) => new UriBuilder(uri) { Fragment = "" }.Uri.AbsoluteUri;
 
-    /// <summary>Procesa todas las líneas y devuelve los links únicos (en orden).</summary>
-    public static async Task<(List<Uri> Links, List<LineResult> Details)> ExtractAsync(string text, CancellationToken ct)
+    public sealed record LineResult(string Line, List<ExtractedLink> Links, string? Error);
+
+    public static async Task<(List<ExtractedLink> Links, List<LineResult> Details)> ExtractAsync(string text, CancellationToken ct)
     {
         var lines = text.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        var unique = new List<Uri>();
+        var unique = new List<ExtractedLink>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         var details = new List<LineResult>();
 
@@ -43,11 +42,13 @@ public static partial class LinkExtractor
                 continue;
             }
 
-            List<Uri> found;
+            List<ExtractedLink> found;
             string? error = null;
             try
             {
-                found = FileNameHelper.LooksLikeArchive(uri) ? new List<Uri> { uri } : await FromPageAsync(uri, ct);
+                found = FileNameHelper.LooksLikeArchive(uri)
+                    ? new List<ExtractedLink> { new(uri, null) }
+                    : await FromPageAsync(uri, ct);
                 if (found.Count == 0)
                     error = "La página no tiene links a archivos comprimidos.";
             }
@@ -61,8 +62,8 @@ public static partial class LinkExtractor
                 error = ex.Message;
             }
 
-            foreach (Uri link in found)
-                if (seen.Add(link.AbsoluteUri))
+            foreach (var link in found)
+                if (seen.Add(DedupeKey(link.Url)))
                     unique.Add(link);
 
             details.Add(new LineResult(line, found, error));
@@ -71,46 +72,43 @@ public static partial class LinkExtractor
         return (unique, details);
     }
 
-    /// <summary>Descarga la página y extrae los links a comprimidos.</summary>
-    private static async Task<List<Uri>> FromPageAsync(Uri pageUri, CancellationToken ct)
+    private static async Task<List<ExtractedLink>> FromPageAsync(Uri pageUri, CancellationToken ct)
     {
-        using var response = await Http.Client.GetAsync(pageUri, HttpCompletionOption.ResponseHeadersRead, ct);
+        // Navegación con perfil de navegador y Referer propio: sin esto muchos hosts dan 403.
+        using var session = new StealthSession { Referer = pageUri };
+        using var request = session.Request(HttpMethod.Get, pageUri, navigation: true);
+
+        using var response = await session.Client.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
         if (!response.IsSuccessStatusCode)
             throw new HttpRequestException($"HTTP {(int)response.StatusCode} al abrir la página.");
 
         string? mediaType = response.Content.Headers.ContentType?.MediaType;
         bool isHtml = mediaType != null && (mediaType.Contains("html") || mediaType.Contains("xml"));
 
-        // Si no es HTML, probablemente es un archivo directo sin extensión reconocible
-        // (ej: "descargar.php?id=5" que devuelve un .rar): se agrega como descarga directa.
         if (!isHtml)
-            return new List<Uri> { pageUri };
+            return new List<ExtractedLink> { new(pageUri, null) };
 
         string html = await ReadLimitedAsync(response, ct);
         Uri baseUri = response.RequestMessage?.RequestUri ?? pageUri;
 
-        // Respeta <base href="..."> si la página lo trae.
         var baseMatch = BaseRegex().Match(html);
         if (baseMatch.Success && Uri.TryCreate(baseUri, WebUtility.HtmlDecode(baseMatch.Groups["u"].Value), out Uri? declaredBase))
             baseUri = declaredBase;
 
-        var result = new List<Uri>();
+        var result = new List<ExtractedLink>();
         var seen = new HashSet<string>(StringComparer.Ordinal);
         foreach (Match m in HrefRegex().Matches(html))
         {
-            string raw = WebUtility.HtmlDecode(m.Groups["u"].Value).Trim(); // &amp; -> &
+            string raw = WebUtility.HtmlDecode(m.Groups["u"].Value).Trim();
             if (raw.Length == 0 || raw.StartsWith('#') || raw.StartsWith("javascript:", StringComparison.OrdinalIgnoreCase))
                 continue;
 
-            // Convierte links relativos ("archivos/juego.part1.rar") en absolutos.
             if (!Uri.TryCreate(baseUri, raw, out Uri? link)) continue;
             if (link.Scheme != Uri.UriSchemeHttp && link.Scheme != Uri.UriSchemeHttps) continue;
             if (!FileNameHelper.LooksLikeArchive(link)) continue;
 
-            // Quitamos el #fragmento: no cambia el archivo y evita duplicados.
-            var clean = new UriBuilder(link) { Fragment = "" }.Uri;
-            if (seen.Add(clean.AbsoluteUri))
-                result.Add(clean);
+            if (seen.Add(DedupeKey(link)))
+                result.Add(new ExtractedLink(link, pageUri));
         }
         return result;
     }
@@ -127,7 +125,6 @@ public static partial class LinkExtractor
             if (memory.Length > MaxHtmlBytes) break;
         }
 
-        // Intenta usar el charset que manda el servidor; si no, UTF-8.
         Encoding encoding = Encoding.UTF8;
         try
         {

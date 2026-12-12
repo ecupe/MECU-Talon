@@ -23,31 +23,39 @@ public static partial class FileNameHelper
     [GeneratedRegex(@"\.(rar|r\d{2,3}|zip|z\d{2}|7z|\d{3}|tar|gz|tgz|bz2|xz|iso)$", RegexOptions.IgnoreCase)]
     private static partial Regex ArchiveExtensionRegex();
 
-    /// <summary>¿La URL apunta (por su nombre) a un comprimido o a una parte?</summary>
+
+    /// <summary>¿La URL apunta (por su nombre) a un comprimido o a una parte?
+    /// El nombre puede venir en la ruta o en el #fragmento (links de fuckingfast).</summary>
     public static bool LooksLikeArchive(Uri uri)
     {
-        // Miramos solo la ruta (sin ?query ni #fragmento) y la decodificamos (%20 -> espacio).
-        string path = Uri.UnescapeDataString(uri.AbsolutePath);
-        return ArchiveExtensionRegex().IsMatch(path);
+    if (ArchiveExtensionRegex().IsMatch(Uri.UnescapeDataString(uri.AbsolutePath))) return true;
+    string fragment = Uri.UnescapeDataString(uri.Fragment.TrimStart('#'));
+    return fragment.Length > 0 && ArchiveExtensionRegex().IsMatch(fragment);
     }
+
 
     /// <summary>
     /// Elige el nombre del archivo: primero Content-Disposition (lo que manda el servidor),
     /// si no existe, el último tramo de la URL final (después de redirecciones).
     /// </summary>
-    public static string GetFileName(ContentDispositionHeaderValue? disposition, Uri finalUri)
+
+    public static string GetFileName(ContentDispositionHeaderValue? disposition, Uri finalUri, Uri? originalUri = null)
     {
         string? name = null;
 
-        if (disposition != null)
+        // 1) El nombre que el usuario ya traía en el link (#Game.part01.rar): es el bueno.
+        string hinted = Uri.UnescapeDataString((originalUri ?? finalUri).Fragment.TrimStart('#'));
+        if (hinted.Length > 0) name = hinted;
+
+        // 2) Content-Disposition del servidor.
+        if (string.IsNullOrWhiteSpace(name) && disposition != null)
         {
-            // FileNameStar es la versión con caracteres especiales (UTF-8); se prefiere si existe.
             name = disposition.FileNameStar;
-            if (string.IsNullOrWhiteSpace(name))
-                name = disposition.FileName;
+            if (string.IsNullOrWhiteSpace(name)) name = disposition.FileName;
             name = name?.Trim().Trim('"');
         }
 
+        // 3) Último tramo de la URL final.
         if (string.IsNullOrWhiteSpace(name))
         {
             string lastSegment = finalUri.Segments.Length > 0 ? finalUri.Segments[^1] : "";

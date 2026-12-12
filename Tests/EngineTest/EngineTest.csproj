@@ -18,4 +18,19 @@
     <Compile Include="..\..\MECU-Talon\Core\*.cs" Link="Core\%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <!-- El Core incluye BrowserResolver, que usa WPF y WebView2: este proyecto
+       compila ese mismo código, así que necesita las mismas referencias. -->
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App.WPF" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="..\..\MECU-Talon\lib\Microsoft.Web.WebView2.Core.dll">
+      <Private>true</Private>
+    </Reference>
+    <Reference Include="..\..\MECU-Talon\lib\Microsoft.Web.WebView2.Wpf.dll">
+      <Private>true</Private>
+    </Reference>
+  </ItemGroup>
+
 </Project>

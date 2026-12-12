@@ -14,6 +14,7 @@ namespace MecuTalon.ViewModels;
 public sealed class MainViewModel : ObservableObject
 {
     private readonly DownloadEngine _engine = new();
+    private readonly HostResolver _resolver = new();
     private readonly DispatcherTimer _timer;
     private readonly Stopwatch _tickWatch = Stopwatch.StartNew();
     private readonly HashSet<string> _reservedPaths = new(StringComparer.OrdinalIgnoreCase);
@@ -156,12 +157,12 @@ public sealed class MainViewModel : ObservableObject
             // En otro hilo: puede tener que descargar páginas HTML.
             var (links, details) = await Task.Run(() => LinkExtractor.ExtractAsync(text, CancellationToken.None));
 
-            var existing = new HashSet<string>(Items.Select(i => i.Url.AbsoluteUri));
+            var existing = new HashSet<string>(Items.Select(i => LinkExtractor.DedupeKey(i.Url)));
             int added = 0;
-            foreach (Uri link in links)
+            foreach (var link in links)
             {
-                if (!existing.Add(link.AbsoluteUri)) continue; // ya estaba en la lista
-                Items.Add(new DownloadItemViewModel(link));
+                if (!existing.Add(LinkExtractor.DedupeKey(link.Url))) continue; // ya estaba en la lista
+                Items.Add(new DownloadItemViewModel(link.Url, link.Referer));
                 added++;
             }
 
@@ -293,18 +294,23 @@ public sealed class MainViewModel : ObservableObject
             await ExtractFinishedAsync();
     }
 
-    /// <summary>Descarga un archivo de la lista (sondeo + descarga) y actualiza su estado.</summary>
+    /// <summary>Resuelve el link, lo sondea, lo descarga y actualiza su estado.</summary>
     private async Task ProcessItemAsync(DownloadItemViewModel item, CancellationToken ct)
     {
         string? reserved = null;
+        DownloadSession? session = null;
         item.SetState(DownloadState.Connecting);
         var progress = item.NewProgress();
         try
         {
             var options = new DownloadOptions { Connections = Settings.ConnectionsPerFile };
 
+            // Resolver primero: aquí entra el navegador si el host lo pide.
+            item.SetStatusText("Resolviendo…");
+            session = await _resolver.ResolveAsync(item.Url, item.Referer, ct);
+
             // Task.Run: el motor trabaja fuera del hilo de la interfaz.
-            RemoteFileInfo info = await Task.Run(() => _engine.ProbeAsync(item.Url, ct), ct);
+            RemoteFileInfo info = await Task.Run(() => _engine.ProbeAsync(session, ct), ct);
             item.FileName = info.FileName;
 
             reserved = ReservePath(Path.Combine(DownloadFolder, info.FileName));
@@ -326,6 +332,7 @@ public sealed class MainViewModel : ObservableObject
         }
         finally
         {
+            session?.Dispose();
             if (reserved != null) _reservedPaths.Remove(reserved);
         }
     }
