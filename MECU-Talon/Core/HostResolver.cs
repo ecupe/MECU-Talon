@@ -1,5 +1,4 @@
 using System.Net;
-using System.Diagnostics;
 
 namespace MecuTalon.Core;
 
@@ -17,9 +16,8 @@ public sealed class DownloadSession : IDisposable
     /// <summary>Lo pone el motor al caducar el enlace o mantener una velocidad baja.</summary>
     public bool NeedsRefresh { get; set; }
 
-    internal long LastRefreshAttemptTimestamp;
-    internal bool CanRefresh => Interlocked.Read(ref LastRefreshAttemptTimestamp) is var last &&
-        (last == 0 || Stopwatch.GetElapsedTime(last) >= TimeSpan.FromMinutes(1));
+    /// <summary>Último intento de renovar el enlace, compartido por todos los segmentos.</summary>
+    public DateTimeOffset LastRefresh { get; set; } = DateTimeOffset.MinValue;
 
     /// <summary>Evita que 8 segmentos re-resuelvan a la vez.</summary>
     public SemaphoreSlim Gate { get; } = new(1, 1);
@@ -68,10 +66,10 @@ public sealed class HostResolver
             session.NeedsRefresh = false;
 
             if (HostRules.For(session.OriginalUri).Resolution != Resolution.Browser) return;
-            if (!session.CanRefresh) return;
+            if (DateTimeOffset.UtcNow - session.LastRefresh < TimeSpan.FromMinutes(1)) return;
 
             // Cuenta también los intentos fallidos y se comprueba dentro del semáforo.
-            Interlocked.Exchange(ref session.LastRefreshAttemptTimestamp, Stopwatch.GetTimestamp());
+            session.LastRefresh = DateTimeOffset.UtcNow;
 
             var resolved = await BrowserResolver.ResolveFuckingFastAsync(session.OriginalUri, BrowserTimeout, ct);
             session.Http.AddCookies(resolved.Cookies);

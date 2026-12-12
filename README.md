@@ -4,6 +4,10 @@ Gestor de descargas para Windows de **MECU Interactive** (C#, .NET 8, WPF).
 
 **[⬇ Descargar MECU-Talon.exe (v1.5)](https://github.com/ecupe/MECU-Talon/releases/latest/download/MECU-Talon.exe)**: un solo archivo, no necesita instalación. Requiere Windows 10/11 de 64 bits. Ver todas las versiones en [Releases](https://github.com/ecupe/MECU-Talon/releases).
 
+## Requisitos
+
+Windows 10/11 de 64 bits y el runtime WebView2 Evergreen instalado en Windows para resolver los enlaces con navegador. Para compilar desde el código fuente hace falta el SDK de .NET 8; `MECU-Talon/lib/` va versionado en el repo e incluye las DLL de WebView2 y su cargador.
+
 ## Estructura
 
 | Carpeta / archivo | Qué es |
@@ -24,7 +28,7 @@ Compilar y ejecutar en modo desarrollo:
 dotnet run --project MECU-Talon
 ```
 
-Probar el motor (10 pruebas: Range, sin Range, cortes + reintentos, pausa/reanudar, HTML, UnRAR):
+Probar el motor (Range, sin Range, cortes + reintentos, estancamiento, límite de renovación, pausa/reanudar, HTML y UnRAR):
 
 ```powershell
 dotnet run --project Tests/EngineTest
@@ -64,7 +68,11 @@ Si el servidor no acepta Range, se descarga con una sola conexión.
 
 ## Límites (a propósito)
 
-Solo descarga links que un navegador podría bajar directamente. No evita captchas, límites de velocidad, cuentas premium ni protecciones de hosts como Mega o Mediafire.
+Cada descarga usa un perfil de cabeceras de Chrome, con su Referer y sus cookies. Para los hosts compatibles, resuelve el enlace con un WebView2 fuera de pantalla que permite pasar las comprobaciones automáticas de Cloudflare y Turnstile.
+
+Si un link firmado caduca o un segmento lleva 20 segundos por debajo de 3 MB/s, pide un enlace nuevo y reintenta desde los bytes ya guardados, como máximo una renovación por minuto por descarga. El host decide qué servidor devuelve y puede seguir aplicando límites de velocidad.
+
+No resuelve cuentas premium ni captchas que requieran intervención manual. La resolución con navegador depende del soporte de cada host; actualmente está implementada para fuckingfast.
 
 ## Licencia
 

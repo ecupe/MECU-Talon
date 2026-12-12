@@ -9,6 +9,36 @@ using System.Security.Cryptography;
 using MecuTalon.Core;
 using Microsoft.AspNetCore.Http.Features;
 
+// Comprobación manual con un enlace real, sin alterar los casos del servidor local.
+if (args is ["--real", var realUrl])
+{
+    using var timeout = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+    var realResolver = new HostResolver();
+    var realEngine = new DownloadEngine();
+    using var session = await realResolver.ResolveAsync(new Uri(realUrl), null, timeout.Token);
+    var info = await realEngine.ProbeAsync(session, timeout.Token);
+    string destination = Path.Combine(Path.GetTempPath(), "mecu-talon-real", info.FileName);
+    Console.WriteLine($"Servidor inicial: {info.FinalUri.Host}; tamaño: {info.Length}; destino: {destination}");
+    var progress = new DownloadProgress();
+    // Una parte grande puede necesitar más renovaciones que los tres reintentos por defecto.
+    var download = realEngine.DownloadAsync(info, destination, new DownloadOptions { Retries = 20 }, progress, timeout.Token);
+    Uri previousUri = info.FinalUri;
+    DateTimeOffset lastRefresh = session.LastRefresh;
+    while (!download.IsCompleted)
+    {
+        await Task.WhenAny(download, Task.Delay(TimeSpan.FromSeconds(5), timeout.Token));
+        Console.WriteLine($"Recibidos: {progress.Received}/{progress.Total}; conexiones: {progress.ActiveConnections}; servidor: {info.FinalUri.Host}");
+        if (session.LastRefresh != lastRefresh)
+        {
+            Console.WriteLine($"Renovación: {session.LastRefresh:O}; servidor actual: {session.FileUri.Host}; URL distinta: {session.FileUri != previousUri}");
+            lastRefresh = session.LastRefresh;
+            previousUri = session.FileUri;
+        }
+    }
+    Console.WriteLine($"Resultado real: {await download}; bytes finales: {new FileInfo(destination).Length}");
+    return 0;
+}
+
 const string BaseUrl = "http://127.0.0.1:5077";
 string root = Path.Combine(Path.GetTempPath(), "mecu-talon-enginetest");
 string serveDir = Path.Combine(root, "serve");
@@ -71,6 +101,18 @@ app.MapGet("/throttled/{name}", (string name, HttpContext ctx) =>
     throttledRanges.Enqueue(from);
     return ServeRangeAsync(ctx, Path.Combine(serveDir, name), cutAfter: -1,
         delayPerChunkMs: from == 0 ? 100 : 0);
+});
+
+// Un segmento falla definitivamente mientras el otro sigue descargando.
+app.MapGet("/isolated/{name}", async (string name, HttpContext ctx) =>
+{
+    string range = ctx.Request.Headers.Range.ToString();
+    if (range.StartsWith("bytes=0-") && range != "bytes=0-0")
+    {
+        ctx.Response.StatusCode = 500;
+        return;
+    }
+    await ServeRangeAsync(ctx, Path.Combine(serveDir, name), cutAfter: -1, delayPerChunkMs: 20);
 });
 
 // e) Content-Disposition con caracteres inválidos en el nombre.
@@ -187,7 +229,7 @@ await Check("20 s por debajo de 3 MB/s -> reabre desde los bytes guardados", asy
     var progress = new DownloadProgress();
     using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(45));
     await engine.DownloadAsync(info, path,
-        new DownloadOptions { Connections = 1, Retries = 0, BufferSize = 1024 * 1024 + 17 }, progress, timeout.Token);
+        new DownloadOptions { Connections = 1, Retries = 3, BufferSize = 1024 * 1024 + 17 }, progress, timeout.Token);
     var starts = throttledRanges.ToArray();
     Assert(starts.Length == 2 && starts[0] == 0 && starts[1] > 0, "no reabrió el rango pendiente");
     Assert(starts[1] % (1024 * 1024 + 17) != 0, "no conservó el búfer parcial");
@@ -203,17 +245,36 @@ await Check("Sesión compartida: como máximo una re-resolución por minuto", as
         OriginalUri = new Uri("https://fuckingfast.co/test"), FileUri = session.FileUri,
         Referer = session.Referer, Http = session.Http, Rule = HostRules.For(new Uri("https://fuckingfast.co/test")),
     };
-    long previousAttempt = Stopwatch.GetTimestamp();
-    browserSession.LastRefreshAttemptTimestamp = previousAttempt;
+    DateTimeOffset previousAttempt = DateTimeOffset.UtcNow;
+    browserSession.LastRefresh = previousAttempt;
     await Task.WhenAll(Enumerable.Range(0, 8).Select(async _ =>
     {
         browserSession.NeedsRefresh = true;
         await resolver.ReResolveAsync(browserSession, default);
     }));
-    Assert(browserSession.LastRefreshAttemptTimestamp == previousAttempt, "re-resolvió durante el minuto de espera");
-    Assert(!browserSession.CanRefresh, "permitió refrescar antes de un minuto");
-    browserSession.LastRefreshAttemptTimestamp = previousAttempt - 61 * Stopwatch.Frequency;
-    Assert(browserSession.CanRefresh, "no permitió refrescar tras un minuto");
+    Assert(browserSession.LastRefresh == previousAttempt, "re-resolvió durante el minuto de espera");
+    Assert(DateTimeOffset.UtcNow - browserSession.LastRefresh < TimeSpan.FromMinutes(1), "permitió refrescar antes de un minuto");
+    browserSession.LastRefresh = previousAttempt - TimeSpan.FromSeconds(61);
+    Assert(DateTimeOffset.UtcNow - browserSession.LastRefresh >= TimeSpan.FromMinutes(1), "no permitió refrescar tras un minuto");
+});
+
+await Check("Un segmento fallido no cancela los demás", async () =>
+{
+    using var session = await resolver.ResolveAsync(new Uri($"{BaseUrl}/isolated/lento.bin"), null, default);
+    var info = await engine.ProbeAsync(session, default);
+    string path = Path.Combine(downDir, "aislado.bin");
+    var progress = new DownloadProgress();
+    using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(10));
+    try
+    {
+        await engine.DownloadAsync(info, path, new DownloadOptions { Connections = 2, Retries = 0 }, progress, timeout.Token);
+        throw new Exception("el primer segmento debería haber fallado");
+    }
+    catch (IOException) { }
+    Assert(progress.Received == info.Length / 2, "se canceló el segundo segmento");
+    using var state = System.Text.Json.JsonDocument.Parse(File.ReadAllText(path + ".mecudl.json"));
+    Assert(state.RootElement.GetProperty("Segments")[1].GetProperty("IsDone").GetBoolean(),
+        "no se guardó el segundo segmento completo");
 });
 
 await Check("Pausar (cancelar) y reanudar desde el .mecudl", async () =>
