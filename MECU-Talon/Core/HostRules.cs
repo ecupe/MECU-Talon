@@ -9,7 +9,7 @@ public static class HostRules
     private static readonly Dictionary<string, HostRule> Rules = new(StringComparer.OrdinalIgnoreCase)
     {
         // Resolución con navegador (Cloudflare / Turnstile / links firmados).
-        ["fuckingfast.co"] = new(Resolution.Browser, "https://fuckingfast.co/", false, 16),
+        ["fuckingfast.co"] = new(Resolution.Browser, "https://fuckingfast.co/", false, 32),
         ["datanodes.to"]   = new(Resolution.Browser, "https://datanodes.to/", false, 8),
         // Resolución directa: bastaba con el perfil de cabeceras.
         ["1fichier.com"]    = new(Resolution.Direct, "https://1fichier.com/", true, 4),
