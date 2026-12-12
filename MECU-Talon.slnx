@@ -1,0 +1,6 @@
+<Solution>
+  <Folder Name="/Tests/">
+    <Project Path="Tests/EngineTest/EngineTest.csproj" />
+  </Folder>
+  <Project Path="MECU-Talon/MECU-Talon.csproj" />
+</Solution>

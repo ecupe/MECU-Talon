@@ -1,0 +1,277 @@
+﻿<Window x:Class="MecuTalon.MainWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:vm="clr-namespace:MecuTalon.ViewModels"
+        Title="Mecu Talon Download Manager"
+        Icon="/Branding/mecu-talon.ico"
+        Width="430" Height="880" MinWidth="380" MinHeight="640"
+        WindowStartupLocation="CenterScreen"
+        Background="#0B0B0B"
+        Foreground="{StaticResource TextPrimary}"
+        FontFamily="{StaticResource UiFont}" FontSize="13"
+        Loaded="OnLoaded" Closing="OnClosing">
+
+    <!-- Ventana sin la barra de título de Windows: dibujamos la nuestra (con la "isla").
+         GlassFrameThickness=-1 deja que el vidrio del sistema cubra toda la ventana. -->
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="52" GlassFrameThickness="-1" ResizeBorderThickness="6"
+                      CornerRadius="0" UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
+
+    <!-- DataContext = el ViewModel. Todos los {Binding ...} leen sus propiedades. -->
+    <Window.DataContext>
+        <vm:MainViewModel />
+    </Window.DataContext>
+
+    <!-- Tinte oscuro sobre el vidrio + manchas de luz suaves para darle profundidad. -->
+    <Grid x:Name="RootGrid" Background="#B30B0B0B">
+        <Rectangle Fill="{StaticResource AmbientGlow}" IsHitTestVisible="False" />
+
+        <Grid Margin="16,0,16,14">
+            <Grid.RowDefinitions>
+                <RowDefinition Height="52" />    <!-- barra de título con isla -->
+                <RowDefinition Height="Auto" />  <!-- encabezado con logo -->
+                <RowDefinition Height="Auto" />  <!-- tarjeta de links -->
+                <RowDefinition Height="Auto" />  <!-- tarjeta de destino / extracción -->
+                <RowDefinition Height="Auto" />  <!-- controles -->
+                <RowDefinition Height="*" />     <!-- descargas -->
+                <RowDefinition Height="Auto" />  <!-- velocidad total -->
+            </Grid.RowDefinitions>
+
+            <!-- ===== Barra de título ===== -->
+            <Grid Grid.Row="0">
+                <Image Source="/Branding/mecu-talon.ico" Width="18" Height="18" HorizontalAlignment="Left" Margin="2,0,0,0" />
+
+                <!-- La "isla": muestra la velocidad mientras descarga. -->
+                <Border Style="{StaticResource Island}" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                        <Ellipse Width="7" Height="7" Fill="#F3EFE4" Margin="0,0,8,0" VerticalAlignment="Center"
+                                 Visibility="{Binding HasActive, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{Binding IslandText}" FontSize="12" FontWeight="SemiBold" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Border>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                    <Button Style="{StaticResource IconButton}" Content="&#xE921;" ToolTip="Minimizar" AutomationProperties.Name="Minimizar"
+                            Click="OnMinimizeClick" WindowChrome.IsHitTestVisibleInChrome="True" Margin="0,0,6,0" FontSize="10" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE8BB;" ToolTip="Cerrar" AutomationProperties.Name="Cerrar"
+                            Click="OnCloseClick" WindowChrome.IsHitTestVisibleInChrome="True" FontSize="10" />
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== Encabezado (logo + nombre) ===== -->
+            <Grid Grid.Row="1" Margin="4,6,4,16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto" />
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <!-- Ajustes y Acerca de, a la derecha del nombre. -->
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button Style="{StaticResource IconButton}" Content="&#xE713;" ToolTip="Ajustes" AutomationProperties.Name="Ajustes"
+                            Click="OnSettingsClick" Width="36" Height="36" FontSize="15" Margin="0,0,8,0" />
+                    <Button Style="{StaticResource IconButton}" Content="&#xE946;" ToolTip="Acerca de" AutomationProperties.Name="Acerca de"
+                            Click="OnAboutClick" Width="36" Height="36" FontSize="15" />
+                </StackPanel>
+                <Image Source="/Branding/logo-transparente.png" Width="58" Height="58" Margin="0,0,14,0"
+                       RenderOptions.BitmapScalingMode="HighQuality" />
+                <StackPanel Grid.Column="1" VerticalAlignment="Center">
+                    <TextBlock Text="Mecu Talon" FontSize="28" FontWeight="SemiBold" />
+                    <TextBlock Text="Download Manager" FontSize="13" FontWeight="Light"
+                               Foreground="{StaticResource TextSecondary}" Margin="1,-2,0,0" />
+                    <TextBlock Text="by MECU Interactive" FontSize="10" Foreground="{StaticResource TextTertiary}" Margin="1,3,0,0" />
+                </StackPanel>
+            </Grid>
+
+            <!-- ===== Tarjeta: links ===== -->
+            <Border Grid.Row="2" Style="{StaticResource GlassCard}" Margin="0,0,0,12">
+                <StackPanel>
+                    <DockPanel Margin="0,0,0,10">
+                        <Button DockPanel.Dock="Right" Style="{StaticResource AccentButton}" Content="Agregar"
+                                Command="{Binding AddLinksCommand}" Padding="18,0" MinHeight="32" Height="32" />
+                        <StackPanel VerticalAlignment="Center">
+                            <TextBlock Text="Links" Style="{StaticResource SectionTitle}" />
+                            <TextBlock Text="Uno por línea: archivos o páginas que los contengan" Style="{StaticResource CaptionText}" FontSize="11" />
+                        </StackPanel>
+                    </DockPanel>
+                    <Grid>
+                        <TextBox Text="{Binding LinksText, UpdateSourceTrigger=PropertyChanged}"
+                                 AcceptsReturn="True" TextWrapping="NoWrap" Height="88"
+                                 VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto"
+                                 FontSize="12" />
+                        <!-- Texto de ayuda: se ve solo cuando el cuadro está vacío. -->
+                        <TextBlock Text="https://…/juego.part1.rar" Margin="14,10,0,0" IsHitTestVisible="False"
+                                   FontSize="12" Foreground="{StaticResource TextTertiary}">
+                            <TextBlock.Style>
+                                <Style TargetType="TextBlock">
+                                    <Setter Property="Visibility" Value="Collapsed" />
+                                    <Style.Triggers>
+                                        <DataTrigger Binding="{Binding LinksText}" Value="">
+                                            <Setter Property="Visibility" Value="Visible" />
+                                        </DataTrigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </TextBlock.Style>
+                        </TextBlock>
+                    </Grid>
+                    <TextBlock Text="Analizando links…" Style="{StaticResource CaptionText}" Margin="2,8,0,0"
+                               Visibility="{Binding IsAddingLinks, Converter={StaticResource BoolToVis}}" />
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Tarjeta: destino y extracción ===== -->
+            <Border Grid.Row="3" Style="{StaticResource GlassCard}" Margin="0,0,0,12" Padding="16,12">
+                <StackPanel>
+                    <DockPanel>
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8A7;"
+                                ToolTip="Abrir carpeta" AutomationProperties.Name="Abrir" Command="{Binding OpenFolderCommand}" />
+                        <Button DockPanel.Dock="Right" Style="{StaticResource IconButton}" Content="&#xE8B7;" Margin="0,0,6,0"
+                                ToolTip="Cambiar carpeta" AutomationProperties.Name="Cambiar…" Command="{Binding BrowseFolderCommand}" />
+                        <StackPanel VerticalAlignment="Center" Margin="0,0,10,0">
+                            <TextBlock Text="Guardar en" Style="{StaticResource CaptionText}" FontSize="11" />
+                            <TextBlock Text="{Binding DownloadFolder}" ToolTip="{Binding DownloadFolder}" FontSize="13"
+                                       TextTrimming="CharacterEllipsis" />
+                        </StackPanel>
+                    </DockPanel>
+
+                    <Border Height="1" Background="#1AFFFFFF" Margin="0,12" />
+
+                    <CheckBox Content="Extraer al terminar (WinRAR)" IsChecked="{Binding ExtractWhenDone}" />
+                    <StackPanel Visibility="{Binding ExtractWhenDone, Converter={StaticResource BoolToVis}}" Margin="0,10,0,0">
+                        <TextBlock Text="Contraseña del RAR (opcional)" Style="{StaticResource CaptionText}" FontSize="11" Margin="2,0,0,4" />
+                        <TextBox Style="{StaticResource FieldTextBox}" AutomationProperties.Name="Contraseña del RAR"
+                                 Text="{Binding RarPassword, UpdateSourceTrigger=PropertyChanged}" />
+                    </StackPanel>
+                </StackPanel>
+            </Border>
+
+            <!-- ===== Controles ===== -->
+            <UniformGrid Grid.Row="4" Columns="3" Margin="0,2,0,14">
+                <Button Style="{StaticResource AccentButton}" Command="{Binding StartCommand}" Margin="0,0,5,0" Height="42"
+                        AutomationProperties.Name="Iniciar">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE768;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Iniciar" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding PauseResumeCommand}" Margin="5,0" Height="42"
+                        AutomationProperties.Name="{Binding PauseButtonText}">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE769;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="{Binding PauseButtonText}" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+                <Button Command="{Binding StopCommand}" Margin="5,0,0,0" Height="42" AutomationProperties.Name="Detener">
+                    <StackPanel Orientation="Horizontal">
+                        <TextBlock Text="&#xE71A;" FontFamily="{StaticResource IconFont}" FontSize="12" Margin="0,0,8,0" VerticalAlignment="Center" />
+                        <TextBlock Text="Detener" VerticalAlignment="Center" />
+                    </StackPanel>
+                </Button>
+            </UniformGrid>
+
+            <!-- ===== Descargas (tarjetas) ===== -->
+            <DockPanel Grid.Row="5">
+                <DockPanel DockPanel.Dock="Top" Margin="4,0,0,8">
+                    <Button DockPanel.Dock="Right" Style="{StaticResource TextButton}" Content="Quitar terminados"
+                            Command="{Binding ClearFinishedCommand}" />
+                    <TextBlock Text="Descargas" Style="{StaticResource SectionTitle}" FontSize="18" />
+                </DockPanel>
+
+                <Grid>
+                    <!-- Mensaje cuando la lista está vacía. -->
+                    <StackPanel VerticalAlignment="Center" HorizontalAlignment="Center" IsHitTestVisible="False">
+                        <StackPanel.Style>
+                            <Style TargetType="StackPanel">
+                                <Setter Property="Visibility" Value="Collapsed" />
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding Items.Count}" Value="0">
+                                        <Setter Property="Visibility" Value="Visible" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </StackPanel.Style>
+                        <TextBlock Text="&#xE896;" FontFamily="{StaticResource IconFont}" FontSize="30" HorizontalAlignment="Center"
+                                   Foreground="{StaticResource TextTertiary}" />
+                        <TextBlock Text="Pega links arriba y presiona «Agregar»" Style="{StaticResource CaptionText}" Margin="0,10,0,0"
+                                   HorizontalAlignment="Center" />
+                    </StackPanel>
+
+                    <ListBox Style="{StaticResource CardList}" ItemsSource="{Binding Items}">
+                        <ListBox.ContextMenu>
+                            <ContextMenu>
+                                <MenuItem Header="Copiar link"
+                                          Command="{Binding CopyLinkCommand}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                                <MenuItem Header="Quitar de la lista"
+                                          Command="{Binding RemoveItemCommand}"
+                                          CommandParameter="{Binding PlacementTarget.SelectedItem, RelativeSource={RelativeSource AncestorType=ContextMenu}}" />
+                            </ContextMenu>
+                        </ListBox.ContextMenu>
+                        <ListBox.ItemTemplate>
+                            <DataTemplate>
+                                <!-- Cada descarga: nombre + %, barra, tamaño/velocidad y estado. -->
+                                <StackPanel ToolTip="{Binding Url}">
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding PercentText}" FontSize="13" FontWeight="SemiBold"
+                                                   Foreground="{StaticResource TextSecondary}" Margin="10,0,0,0" />
+                                        <TextBlock Text="{Binding FileName}" FontSize="14" FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
+                                    </DockPanel>
+                                    <ProgressBar Value="{Binding Percent, Mode=OneWay}" Maximum="100" Margin="0,9,0,8"
+                                                 IsIndeterminate="{Binding IsIndeterminate, Mode=OneWay}" />
+                                    <DockPanel>
+                                        <TextBlock DockPanel.Dock="Right" Text="{Binding StatusText}" ToolTip="{Binding StatusText}"
+                                                   FontSize="11.5" MaxWidth="190" TextTrimming="CharacterEllipsis" Margin="10,0,0,0">
+                                            <TextBlock.Style>
+                                                <Style TargetType="TextBlock">
+                                                    <Setter Property="Foreground" Value="{StaticResource TextSecondary}" />
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding State}" Value="Error">
+                                                            <Setter Property="Foreground" Value="{StaticResource ErrorText}" />
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </TextBlock.Style>
+                                        </TextBlock>
+                                        <TextBlock FontSize="11.5" Foreground="{StaticResource TextTertiary}" TextTrimming="CharacterEllipsis">
+                                            <Run Text="{Binding DetailText, Mode=OneWay}" /><Run Text="   " /><Run Text="{Binding SpeedText, Mode=OneWay}" />
+                                        </TextBlock>
+                                    </DockPanel>
+                                </StackPanel>
+                            </DataTemplate>
+                        </ListBox.ItemTemplate>
+                    </ListBox>
+                </Grid>
+            </DockPanel>
+
+            <!-- ===== Velocidad total ===== -->
+            <Border Grid.Row="6" Style="{StaticResource GlassCard}" Margin="0,10,0,0" Padding="18,12">
+                <StackPanel>
+                    <DockPanel>
+                        <StackPanel DockPanel.Dock="Right" VerticalAlignment="Bottom" HorizontalAlignment="Right">
+                            <TextBlock Text="{Binding TotalMbpsText}" FontSize="15" FontWeight="SemiBold" HorizontalAlignment="Right"
+                                       Foreground="{StaticResource TextSecondary}" />
+                            <TextBlock Text="{Binding SummaryText}" Style="{StaticResource CaptionText}" FontSize="11" HorizontalAlignment="Right" />
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Bottom">
+                            <TextBlock Text="{Binding TotalMBText}" FontSize="34" FontWeight="SemiBold" />
+                            <TextBlock Text="MB/s" FontSize="14" Foreground="{StaticResource TextSecondary}" Margin="6,0,0,7" VerticalAlignment="Bottom" />
+                        </StackPanel>
+                    </DockPanel>
+                    <!-- Mensajes (resultado de agregar links, extracción, errores). Se oculta si está vacío. -->
+                    <TextBlock Text="{Binding MessageText}" FontSize="11" TextWrapping="Wrap" Margin="0,6,0,0"
+                               MaxHeight="32" TextTrimming="CharacterEllipsis" ToolTip="{Binding MessageText}">
+                        <TextBlock.Style>
+                            <Style TargetType="TextBlock" BasedOn="{StaticResource CaptionText}">
+                                <Style.Triggers>
+                                    <DataTrigger Binding="{Binding MessageText}" Value="">
+                                        <Setter Property="Visibility" Value="Collapsed" />
+                                    </DataTrigger>
+                                </Style.Triggers>
+                            </Style>
+                        </TextBlock.Style>
+                    </TextBlock>
+                </StackPanel>
+            </Border>
+        </Grid>
+    </Grid>
+</Window>

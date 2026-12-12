@@ -1,0 +1,103 @@
+{
+  "logo-transparente.png": {
+    "size": [
+      1024,
+      1024
+    ],
+    "mode": "RGBA"
+  },
+  "app-banner.png": {
+    "size": [
+      1200,
+      200
+    ],
+    "mode": "RGB"
+  },
+  "about.png": {
+    "size": [
+      600,
+      400
+    ],
+    "mode": "RGB"
+  },
+  "tools/intro-text.png": {
+    "size": [
+      1920,
+      1080
+    ],
+    "mode": "RGBA"
+  },
+  "mecu-talon.ico": {
+    "16": {
+      "mode": "RGBA",
+      "alpha_bounds": [
+        1,
+        1,
+        15,
+        15
+      ],
+      "coverage": 0.875
+    },
+    "32": {
+      "mode": "RGBA",
+      "alpha_bounds": [
+        1,
+        1,
+        30,
+        31
+      ],
+      "coverage": 0.9375
+    },
+    "48": {
+      "mode": "RGBA",
+      "alpha_bounds": [
+        2,
+        1,
+        46,
+        47
+      ],
+      "coverage": 0.9583333333333334
+    },
+    "64": {
+      "mode": "RGBA",
+      "alpha_bounds": [
+        3,
+        2,
+        61,
+        62
+      ],
+      "coverage": 0.9375
+    },
+    "128": {
+      "mode": "RGBA",
+      "alpha_bounds": [
+        6,
+        4,
+        122,
+        124
+      ],
+      "coverage": 0.9375
+    },
+    "256": {
+      "mode": "RGBA",
+      "alpha_bounds": [
+        12,
+        8,
+        244,
+        248
+      ],
+      "coverage": 0.9375
+    }
+  },
+  "video": "Original studio intro copied unchanged (authorized fallback); ffmpeg failed: [WinError 5] Access is denied",
+  "video_validation": {
+    "original_copy": true,
+    "codec": "h264",
+    "width": 1920,
+    "height": 1080,
+    "pixel_format": "yuv420p",
+    "duration": 7.0,
+    "audio_streams": 0,
+    "decoded_frames": 210
+  }
+}

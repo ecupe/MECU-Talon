@@ -1,0 +1,21 @@
+# Compilación de .NET
+bin/
+obj/
+.vs/
+*.user
+
+# El .exe publicado se sube como versión descargable (GitHub Releases), no al repo
+publish/
+
+# Herramientas locales
+.dotnet/
+.github/modernize/
+__pycache__/
+
+# Temporales de descarga de Mecu Talon (por si se prueba dentro de la carpeta)
+*.mecudl
+*.mecudl.json
+*.mecudl.json.tmp
+
+# Render temporal de la intro
+Branding/tools/intro-render.mp4

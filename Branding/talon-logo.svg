@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-labelledby="title desc">
+<title id="title">MECU Talon</title>
+<desc id="desc">Three geometric talons; the central talon forms a downward download arrow.</desc>
+<path fill="#F3EFE4" d="M125 100 L310 100 Q170 350 365 540 Q55 470 90 260 Z"/>
+<path fill="#F3EFE4" d="M408 60 L590 60 Q470 195 542 310 L625 385 Q550 378 525 346 L525 620 L690 620 L512 920 L334 620 L445 620 L445 350 Q350 205 408 60 Z"/>
+<path fill="#F3EFE4" d="M720 100 L910 100 Q960 400 655 540 Q810 320 720 100 Z"/>
+</svg>
